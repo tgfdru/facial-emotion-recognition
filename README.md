@@ -81,6 +81,7 @@ Upload a photo or use the **webcam** to get:
 │   ├── model.py      # EmotionNet (v1), EmotionNetV2, ResNet-18 option, transforms, checkpoint loader
 │   └── gradcam.py    # Grad-CAM implementation
 ├── app.py            # Gradio web/webcam demo
+├── REPORT.md         # Course project report
 └── requirements.txt
 ```
 
