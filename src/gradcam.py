@@ -4,23 +4,29 @@ import torch
 import torch.nn as nn
 
 
-def grad_cam(img_tensor: torch.Tensor, model: nn.Module, target_layer: nn.Module):
-    """Return (heatmap in [0, 1], predicted class index) for a single image tensor (1, 3, H, W)."""
+def grad_cam(img_tensor: torch.Tensor, model: nn.Module, target_layer: nn.Module, class_idx: int = None):
+    """Return (heatmap in [0, 1], predicted class index) for a single image tensor (1, 3, H, W).
+
+    A tensor hook is used instead of a module backward hook, so it also works on blocks that
+    contain in-place ReLUs (e.g. ResNet layer4)."""
     model.eval()
-    activations, gradients = [], []
+    store = {}
 
-    h1 = target_layer.register_forward_hook(lambda m, i, o: activations.append(o))
-    h2 = target_layer.register_full_backward_hook(lambda m, gi, go: gradients.append(go[0]))
+    def fwd_hook(module, inp, out):
+        store["act"] = out
+        out.register_hook(lambda g: store.__setitem__("grad", g))
 
-    output = model(img_tensor)
-    pred_class = output.argmax(dim=1).item()
-    model.zero_grad()
-    output[0, pred_class].backward()
-    h1.remove()
-    h2.remove()
+    handle = target_layer.register_forward_hook(fwd_hook)
+    with torch.enable_grad():
+        output = model(img_tensor.requires_grad_(True))
+        pred_class = output.argmax(dim=1).item()
+        target = pred_class if class_idx is None else class_idx
+        model.zero_grad()
+        output[0, target].backward()
+    handle.remove()
 
-    acts = activations[0].detach().cpu().numpy()[0]
-    grads = gradients[0].detach().cpu().numpy()[0]
+    acts = store["act"].detach().cpu().numpy()[0]
+    grads = store["grad"].detach().cpu().numpy()[0]
     weights = grads.mean(axis=(1, 2))  # global-average-pooled gradients per channel
 
     cam = np.maximum((weights[:, None, None] * acts).sum(axis=0), 0)
