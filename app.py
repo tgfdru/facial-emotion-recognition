@@ -11,14 +11,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 from PIL import Image
-from torchvision import transforms
 
 from src.gradcam import grad_cam
-from src.model import CLASS_NAMES, IMG_SIZE, load_model
+from src.model import eval_transform, load_model
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-transform = transforms.Compose([transforms.Resize(IMG_SIZE), transforms.ToTensor()])
-model = None  # set in main()
+# set in main() from the checkpoint, so v1 and v2 checkpoints both work
+model = None
+transform = None
+CLASS_NAMES = None
 
 
 def predict_emotion(img: np.ndarray):
@@ -33,7 +34,7 @@ def predict_emotion(img: np.ndarray):
     pred_label = CLASS_NAMES[int(np.argmax(probs))]
 
     # Grad-CAM on the last conv layer, overlaid on the original image
-    cam, _ = grad_cam(x, model, model.conv3)
+    cam, _ = grad_cam(x, model, model.gradcam_layer)
     cam_arr = np.array(Image.fromarray((cam * 255).astype(np.uint8)).resize(pil.size))
     heatmap = (plt.cm.jet(cam_arr / 255.0)[..., :3] * 255).astype(np.uint8)
     overlay = (0.6 * np.array(pil, dtype=np.float32) + 0.4 * heatmap).astype(np.uint8)
@@ -55,11 +56,13 @@ def build_demo() -> gr.Interface:
 
 
 def main() -> None:
-    global model
+    global model, transform, CLASS_NAMES
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint", default="best_model.pth", help="Path to trained weights")
     args = parser.parse_args()
-    model = load_model(args.checkpoint, device)
+    model, arch, CLASS_NAMES = load_model(args.checkpoint, device)
+    transform = eval_transform(arch)
+    print(f"Loaded {arch} with classes {CLASS_NAMES}")
     build_demo().launch()
 
 
