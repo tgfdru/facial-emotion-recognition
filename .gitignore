@@ -3,3 +3,7 @@ __pycache__/
 .ipynb_checkpoints/
 *.pth
 data/
+outputs/
+*.pth
+splits.json
+__pycache__/
