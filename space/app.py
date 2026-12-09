@@ -35,7 +35,7 @@ class EmotionCNN(nn.Module):
     def forward(self, x):
         return self.classifier(self.features(x))
 
-ckA = torch.load("models/partA_cnn.pth", map_location="cpu", weights_only=True)
+ckA = torch.load("partA_cnn.pth", map_location="cpu", weights_only=True)
 IMG, CLASSES = ckA["img"], ckA["classes"]
 MEAN = torch.tensor(ckA["mean"]).view(1, 3, 1, 1)   # training-set statistics
 STD = torch.tensor(ckA["std"]).view(1, 3, 1, 1)
@@ -65,7 +65,7 @@ class SeqRegressor(nn.Module):
         out, _ = self.rnn(x)
         return self.head(out[:, -1]).squeeze(-1)
 
-ckB = torch.load("models/partB_lstm.pth", map_location="cpu", weights_only=True)
+ckB = torch.load("partB_lstm.pth", map_location="cpu", weights_only=True)
 MU, SIGMA, T = ckB["mu"], ckB["sigma"], ckB["T"]
 lstm = SeqRegressor(ckB["hidden"], ckB["layers"], ckB["dropout"])
 lstm.load_state_dict(ckB["state_dict"])
