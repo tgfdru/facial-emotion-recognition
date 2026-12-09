@@ -4,3 +4,4 @@ pandas
 matplotlib
 pillow
 spaces
+opencv-python-headless<5

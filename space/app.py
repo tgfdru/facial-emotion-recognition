@@ -16,6 +16,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from PIL import Image
+import cv2
 
 torch.set_grad_enabled(False)
 
@@ -49,15 +50,33 @@ cnn = EmotionCNN(ckA["filters"], ckA["dropout"], IMG, len(CLASSES))
 cnn.load_state_dict(ckA["state_dict"])
 cnn.eval()
 
+# The training photos are tight face crops in grey tones. A phone or webcam photo shows the
+# whole scene in colour, so it is first reduced to the face and converted to grey, like the data.
+FACE_DETECTOR = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+
+def crop_face(image):
+    """Return (face crop as a grey 3-channel PIL image, whether a face was found)."""
+    gray = np.asarray(image.convert("L"))
+    faces = FACE_DETECTOR.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40))
+    if len(faces) == 0:
+        return Image.fromarray(gray).convert("RGB"), False
+    x, y, w, h = max(faces, key=lambda f: f[2] * f[3])        # largest face
+    if w > 0.5 * gray.shape[1]:                                # already a close-up: keep it whole
+        return Image.fromarray(gray).convert("RGB"), True
+    x0, y0, x1, y1 = x, y, x + w, y + h                        # detector box matches the training crops best
+    return Image.fromarray(gray[y0:y1, x0:x1]).convert("RGB"), True
+
 def predict_photo(image):
-    """PIL image -> {class: probability} for the five emotions."""
+    """PIL image -> ({class: probability}, the face the model saw, a note)."""
     if image is None:
-        return {}
-    x = np.asarray(image.convert("RGB").resize((IMG, IMG), Image.BILINEAR), dtype=np.float32) / 255.0
+        return {}, None, ""
+    face, found = crop_face(image)
+    x = np.asarray(face.resize((IMG, IMG), Image.BILINEAR), dtype=np.float32) / 255.0
     x = torch.from_numpy(x).permute(2, 0, 1).unsqueeze(0)          # [1, 3, 48, 48]
     x = (x - MEAN) / STD                                           # same normalisation as training
     probs = cnn(x).softmax(1)[0]
-    return {c: float(p) for c, p in zip(CLASSES, probs)}
+    note = "Face found and cropped." if found else "No face found: the whole photo was used, so the result is unreliable. Try a closer, front-facing photo."
+    return {c: float(p) for c, p in zip(CLASSES, probs)}, face.resize((144, 144), Image.NEAREST), note
 
 # ---------------------------------------------------------------- Part B: LSTM
 class SeqRegressor(nn.Module):
@@ -117,12 +136,16 @@ with gr.Blocks(title="Deep Learning Course Project: CNN and LSTM") as demo:
     gr.Markdown("# Deep Learning Course Project\n"
                 "Nader Al-Shehri · Ali Sultan Mohammed Al-Harthi · Adel Saleh Al-Khathami · Dr. Khalid Al-Harthi")
     with gr.Tab("Part A: Face emotion (CNN)"):
-        gr.Markdown("Upload a face photo or use the webcam. The CNN (test accuracy 66.2%, 5 classes) "
-                    "returns the probability of each emotion.")
+        gr.Markdown("Upload a face photo or use the webcam. The face is detected and cropped, then the CNN "
+                    "(test accuracy 66.2%, 5 classes) returns the probability of each emotion. Works best with one clear, front-facing face.")
         with gr.Row():
             img_in = gr.Image(type="pil", sources=["upload", "webcam"], label="Face photo")
-            label_out = gr.Label(num_top_classes=5, label="Predicted emotion")
-        gr.Button("Predict", variant="primary").click(predict_photo, img_in, label_out)
+            with gr.Column():
+                label_out = gr.Label(num_top_classes=5, label="Predicted emotion")
+                with gr.Row():
+                    face_out = gr.Image(label="What the model sees (48×48 face)", height=160)
+                    note_out = gr.Textbox(label="Face detection", lines=3)
+        gr.Button("Predict", variant="primary").click(predict_photo, img_in, [label_out, face_out, note_out])
     with gr.Tab("Part B: Temperature forecast (LSTM)"):
         gr.Markdown(f"Pick a date between {FIRST.date()} and {LAST.date()}. The LSTM (test RMSE 2.177 °C) "
                     f"forecasts that night's minimum temperature in Melbourne from the previous {T} days.")
