@@ -2,6 +2,8 @@
 
 A convolutional neural network written in PyTorch and trained from scratch. It classifies a face photo as one of five emotions: Angry, Fear, Happy, Sad or Surprise.
 
+**Live demo:** [Hugging Face Space](https://huggingface.co/spaces/tgfdru/dl-course-project-cnn-lstm), where you can upload a face photo or use a webcam.
+
 **Notebook:** [`PartA_CNN.ipynb`](PartA_CNN.ipynb). It runs from top to bottom with all outputs saved, using seed 42.
 
 **Team:** Nader Al-Shehri, Ali Sultan Mohammed Al-Harthi, Adel Saleh Al-Khathami. **Course:** Deep Learning, Dr. Khalid Al-Harthi.
@@ -32,4 +34,4 @@ Open `PartA_CNN.ipynb` in Jupyter or Colab and run all cells. A GPU is optional;
 
 ## Other files
 
-`src/`, `train.py`, `app.py` and `tests/` hold an earlier script-based pipeline and a Gradio webcam demo. They are not used for the results above. `tests/test_early_stopping.py` shows why the best weights must be saved with `copy.deepcopy`.
+`space/` holds the source and model weights of the live demo. `src/`, `train.py`, `app.py` and `tests/` hold an earlier script-based pipeline and a Gradio webcam demo. They are not used for the results above. `tests/test_early_stopping.py` shows why the best weights must be saved with `copy.deepcopy`.
