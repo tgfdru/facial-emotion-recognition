@@ -13,7 +13,7 @@ pinned: false
 
 Live demo of the two final models from the course project (Dr. Khalid Al-Harthi).
 
-- **Part A:** a CNN classifies a face photo into Angry, Fear, Happy, Sad or Surprise (test accuracy 66.2%, macro-F1 0.629).
+- **Part A:** a CNN classifies a face photo into Angry, Fear, Happy, Sad or Surprise (test accuracy 72.7%, macro-F1 0.698).
 - **Part B:** a two-layer LSTM forecasts Melbourne's next-day minimum temperature from the previous 90 days (test RMSE 2.177 °C, against 2.481 °C for the naive baseline).
 
 Team: Nader Al-Shehri, Ali Sultan Mohammed Al-Harthi, Adel Saleh Al-Khathami.

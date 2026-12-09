@@ -42,11 +42,33 @@ class EmotionCNN(nn.Module):
     def forward(self, x):
         return self.classifier(self.features(x))
 
+class EmotionCNNv2(nn.Module):
+    """Final model (E6): 4 x [(Conv 3x3 -> BN -> ReLU) x 2 -> MaxPool -> Dropout2d] -> FC 256 -> BN -> ReLU -> Dropout -> FC 5."""
+    def __init__(self, filters=(32, 64, 128, 256), dropout=0.5, fc=256, img=48, n_classes=5):
+        super().__init__()
+        layers, c_in = [], 3
+        for f in filters:
+            layers += [nn.Conv2d(c_in, f, 3, padding=1, bias=False), nn.BatchNorm2d(f), nn.ReLU(),
+                       nn.Conv2d(f, f, 3, padding=1, bias=False), nn.BatchNorm2d(f), nn.ReLU(),
+                       nn.MaxPool2d(2), nn.Dropout2d(0.1)]
+            c_in = f
+        self.features = nn.Sequential(*layers)
+        side = img // 2 ** len(filters)
+        self.classifier = nn.Sequential(nn.Flatten(), nn.Linear(c_in * side * side, fc), nn.BatchNorm1d(fc), nn.ReLU(),
+                                        nn.Dropout(dropout), nn.Linear(fc, n_classes))
+
+    def forward(self, x):
+        return self.classifier(self.features(x))
+
 ckA = torch.load("partA_cnn.pth", map_location="cpu", weights_only=True)
 IMG, CLASSES = ckA["img"], ckA["classes"]
 MEAN = torch.tensor(ckA["mean"]).view(1, 3, 1, 1)   # training-set statistics
 STD = torch.tensor(ckA["std"]).view(1, 3, 1, 1)
-cnn = EmotionCNN(ckA["filters"], ckA["dropout"], IMG, len(CLASSES))
+if ckA.get("arch") == "v2":
+    cnn = EmotionCNNv2(img=IMG, n_classes=len(CLASSES))
+else:
+    cnn = EmotionCNN(ckA["filters"], ckA["dropout"], IMG, len(CLASSES))
+TTA = ckA.get("tta", False)                          # average the photo and its mirror image
 cnn.load_state_dict(ckA["state_dict"])
 cnn.eval()
 
@@ -74,7 +96,10 @@ def predict_photo(image):
     x = np.asarray(face.resize((IMG, IMG), Image.BILINEAR), dtype=np.float32) / 255.0
     x = torch.from_numpy(x).permute(2, 0, 1).unsqueeze(0)          # [1, 3, 48, 48]
     x = (x - MEAN) / STD                                           # same normalisation as training
-    probs = cnn(x).softmax(1)[0]
+    probs = cnn(x).softmax(1)
+    if TTA:
+        probs = (probs + cnn(x.flip(3)).softmax(1)) / 2
+    probs = probs[0]
     note = "Face found and cropped." if found else "No face found: the whole photo was used, so the result is unreliable. Try a closer, front-facing photo."
     return {c: float(p) for c, p in zip(CLASSES, probs)}, face.resize((144, 144), Image.NEAREST), note
 
@@ -137,7 +162,7 @@ with gr.Blocks(title="Deep Learning Course Project: CNN and LSTM") as demo:
                 "Nader Al-Shehri · Ali Sultan Mohammed Al-Harthi · Adel Saleh Al-Khathami · Dr. Khalid Al-Harthi")
     with gr.Tab("Part A: Face emotion (CNN)"):
         gr.Markdown("Upload a face photo or use the webcam. The face is detected and cropped, then the CNN "
-                    "(test accuracy 66.2%, 5 classes) returns the probability of each emotion. Works best with one clear, front-facing face.")
+                    "(test accuracy 72.7%, 5 classes) returns the probability of each emotion. Works best with one clear, front-facing face.")
         with gr.Row():
             img_in = gr.Image(type="pil", sources=["upload", "webcam"], label="Face photo")
             with gr.Column():
