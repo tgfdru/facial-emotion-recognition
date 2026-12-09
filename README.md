@@ -1,94 +1,35 @@
-# 😃 Facial Emotion Recognition
+# Facial Emotion Recognition with a CNN (Deep Learning Course Project, Part A)
 
-**A from-scratch CNN in PyTorch that classifies facial expressions into five emotions, with a leakage-free 70/15/15 protocol, a v1 → v2 model comparison, Grad-CAM explainability and a live webcam demo.**
+A convolutional neural network written in PyTorch and trained from scratch. It classifies a face photo as one of five emotions: Angry, Fear, Happy, Sad or Surprise.
 
-![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
-![PyTorch](https://img.shields.io/badge/PyTorch-CNN-EE4C2C?logo=pytorch&logoColor=white)
-![Gradio](https://img.shields.io/badge/Gradio-Demo-F97316)
-![Colab](https://img.shields.io/badge/Colab-T4-F9AB00?logo=googlecolab&logoColor=white)
+**Notebook:** [`PartA_CNN.ipynb`](PartA_CNN.ipynb). It runs from top to bottom with all outputs saved, using seed 42.
 
----
-
-## Overview
-
-| | |
-|---|---|
-| **Task** | Multi-class facial expression classification |
-| **Classes** | Angry · Fear · Happy · Sad · Surprise |
-| **Dataset** | [Human Face Emotions](https://www.kaggle.com/datasets/samithsachidanandan/human-face-emotions) (Kaggle), ~59K images |
-| **Split** | Stratified **70 / 15 / 15** train / validation / test (seed 42, saved to `splits.json`) |
-| **Input** | RGB, resized to 128×128 |
-| **Primary metric** | **Macro-F1** on the test split (plus accuracy and per-class F1) |
+**Team:** Nader Al-Shehri, Ali Sultan Mohammed Al-Harthi, Adel Saleh Al-Khathami. **Course:** Deep Learning, Dr. Khalid Al-Harthi.
 
 ## Results (test split, evaluated once)
 
-| Model | Params | Best epoch | Test accuracy | Test macro-F1 |
-|---|---|---|---|---|
-| v1: original CNN, original recipe | 3,305,285 | [X] | [X] | [X] |
-| v2: BN + GAP CNN, improved recipe | 1,174,501 | [X] | [X] | [X] |
+| Metric | Value |
+|---|---|
+| Test accuracy | 66.2% (chance level is 20%) |
+| Macro-F1 | 0.629 |
+| Best class | Happy (F1 0.846) |
+| Hardest class | Fear (F1 0.401), mostly confused with Sad and Angry |
 
-> Fill these from `outputs/results.json` after running `train.py` on a Colab T4.
+## Pipeline
 
-## Models
+1. **Data:** the [Human Face Emotions](https://www.kaggle.com/datasets/samithsachidanandan/human-face-emotions) dataset on Kaggle, 59,099 files. The notebook downloads it with `kagglehub`; the images are not stored in this repository.
+2. **Duplicate removal:** the dataset stores many photos more than once, at different sizes or in different colour modes. Each photo gets a fingerprint, and only one copy per fingerprint is kept, leaving 28,813 unique photos.
+   - Without this step, 71% of test photos had an identical copy in the training set, and test accuracy was inflated to 87.6%.
+3. **Preparation:** photos are converted to RGB and resized to 48×48. The split is stratified 70/15/15, and normalisation uses statistics from the training split only.
+4. **Model:** three blocks of Conv 3×3 → ReLU → MaxPool (32, 64 and 128 filters), then Flatten → FC 256 → Dropout → FC 5. The model has 1,274,437 parameters.
+5. **Tuning:** a baseline plus five experiments: four change one setting at a time (dropout, learning rate, augmentation, filter count) and one combines the changes that helped. The best model is chosen on validation accuracy, using early stopping and a deep copy of the best weights. Training-only augmentation won: validation accuracy 0.662, and the train/validation gap fell from 0.084 to 0.016.
+6. **Test:** the test split is evaluated once. The notebook reports per-class precision and recall, a confusion matrix, and misclassified photos with an error analysis.
+7. **Predict:** `predict_photo(path)` returns the predicted class and its probability.
 
-**v1: EmotionNet** (original, unchanged)
-```
-Conv 3×3 (32) → ReLU → MaxPool → Conv (64) → ReLU → MaxPool → Conv (128) → ReLU → MaxPool
-→ Flatten (128×14×14) → FC 128 → Dropout 0.5 → FC 5
-```
+## Run
 
-**v2: EmotionNetV2**
-```
-4 × [ Conv3×3-BN-ReLU → Conv3×3-BN-ReLU → MaxPool ]   widths 32 → 64 → 128 → 256
-→ Global Average Pooling → Dropout 0.3 → FC 5
-```
-BatchNorm stabilises training; Global Average Pooling replaces the 3.2M-parameter flatten layer (v2 has 64% fewer parameters), which reduces overfitting and gives cleaner Grad-CAM maps.
+Open `PartA_CNN.ipynb` in Jupyter or Colab and run all cells. A GPU is optional; the saved outputs come from a CPU run.
 
-## Training recipes
+## Other files
 
-| | v1 | v2 |
-|---|---|---|
-| Optimiser | Adam, lr 1e-3 | AdamW + OneCycle (max_lr 3e-3, wd 5e-4) |
-| Loss | Cross-entropy | Class-weighted cross-entropy (weights from train split) |
-| Augmentation | none | RandomResizedCrop, flip, ±10° rotation, colour jitter, grayscale, random erasing |
-| Model selection | val loss, patience 5 | val macro-F1, patience 7 |
-| Precision | AMP on GPU | AMP on GPU |
-
-## Bug fixes in this version
-
-1. **Early stopping kept the wrong weights.** `model.state_dict().copy()` is a shallow copy whose tensors alias the live parameters, so the "best" weights silently became the latest weights. Now `copy.deepcopy(model.state_dict())` (see `tests/test_early_stopping.py`).
-2. **Best weights were restored only if early stopping fired.** Now always restored after training.
-3. **No held-out test set.** The validation split was used both to stop training and to report the final score, which is optimistic. Now 70/15/15, with the test split used once.
-4. **Augmentation-safe splitting.** Splits are index-based with separate train/eval transforms, so augmentation never reaches validation or test images.
-5. `num_workers=4` on Colab's 2-core runtime raised a warning; now 2.
-
-## Quick start
-
-**Colab (T4):** open `notebooks/Face_Emotion_Recognition_v2_Colab.ipynb` and run all. It downloads the data with `kagglehub`, trains v1 and v2, and writes everything to `outputs/`.
-
-**Local:**
-```bash
-pip install -r requirements.txt
-python tests/test_early_stopping.py
-python train.py --data_dir /path/to/Data          # both models
-python app.py --checkpoint outputs/best_v2.pth    # demo
-```
-
-## Project structure
-```
-├── notebooks/
-│   ├── Face_Emotion_Recognition.ipynb          # original v1 notebook (kept for reference)
-│   └── Face_Emotion_Recognition_v2_Colab.ipynb # v1 vs v2 experiment on Colab T4
-├── src/
-│   ├── model.py     # EmotionNet (v1), EmotionNetV2, loader
-│   ├── data.py      # stratified 70/15/15 split, transforms, class weights
-│   ├── engine.py    # training loop, deepcopy early stopping, evaluation
-│   └── gradcam.py   # Grad-CAM for either model
-├── tests/test_early_stopping.py
-├── train.py         # full experiment → outputs/
-├── app.py           # Gradio web/webcam demo
-└── requirements.txt
-```
-
-## Author
-**Nader Alshehri**, AI Engineer (ML, LLMs & AI Agents) · [LinkedIn](https://www.linkedin.com/in/nader-alshehri-15671b298)
+`src/`, `train.py`, `app.py` and `tests/` hold an earlier script-based pipeline and a Gradio webcam demo. They are not used for the results above. `tests/test_early_stopping.py` shows why the best weights must be saved with `copy.deepcopy`.
