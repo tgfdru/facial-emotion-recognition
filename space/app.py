@@ -11,6 +11,7 @@ import pandas as pd
 import torch
 import torch.nn as nn
 import gradio as gr
+import spaces  # Hugging Face ZeroGPU: functions marked @spaces.GPU run on a shared GPU worker
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -43,6 +44,7 @@ cnn = EmotionCNN(ckA["filters"], ckA["dropout"], IMG, len(CLASSES))
 cnn.load_state_dict(ckA["state_dict"])
 cnn.eval()
 
+@spaces.GPU(duration=15)
 def predict_photo(image):
     """PIL image -> {class: probability} for the five emotions."""
     if image is None:
