@@ -12,10 +12,10 @@ A convolutional neural network written in PyTorch and trained from scratch. It c
 
 | Metric | Value |
 |---|---|
-| Test accuracy | 66.2% (chance level is 20%) |
-| Macro-F1 | 0.629 |
-| Best class | Happy (F1 0.846) |
-| Hardest class | Fear (F1 0.401), mostly confused with Sad and Angry |
+| Test accuracy | 72.7% (chance level is 20%) |
+| Macro-F1 | 0.698 |
+| Best class | Happy (F1 0.895) |
+| Hardest class | Fear (F1 0.511), mostly confused with Sad |
 
 ## Pipeline
 
@@ -23,8 +23,8 @@ A convolutional neural network written in PyTorch and trained from scratch. It c
 2. **Duplicate removal:** the dataset stores many photos more than once, at different sizes or in different colour modes. Each photo gets a fingerprint, and only one copy per fingerprint is kept, leaving 28,813 unique photos.
    - Without this step, 71% of test photos had an identical copy in the training set, and test accuracy was inflated to 87.6%.
 3. **Preparation:** photos are converted to RGB and resized to 48×48. The split is stratified 70/15/15, and normalisation uses statistics from the training split only.
-4. **Model:** three blocks of Conv 3×3 → ReLU → MaxPool (32, 64 and 128 filters), then Flatten → FC 256 → Dropout → FC 5. The model has 1,274,437 parameters.
-5. **Tuning:** a baseline plus five experiments: four change one setting at a time (dropout, learning rate, augmentation, filter count) and one combines the changes that helped. The best model is chosen on validation accuracy, using early stopping and a deep copy of the best weights. Training-only augmentation won: validation accuracy 0.662, and the train/validation gap fell from 0.084 to 0.016.
+4. **Model:** the baseline has three blocks of Conv 3×3 → ReLU → MaxPool (32, 64 and 128 filters), then Flatten → FC 256 → Dropout → FC 5 (1,274,437 parameters). The final model (E6) is a deeper CNN of our own design: four blocks, each Conv → BatchNorm → ReLU twice, then MaxPool and Dropout2d (32, 64, 128 and 256 filters), then FC 256 → BatchNorm → ReLU → Dropout 0.5 → FC 5 (1,765,093 parameters).
+5. **Tuning:** a baseline plus five experiments: four change one setting at a time (dropout, learning rate, augmentation, filter count) and one combines the changes that helped. The best model is chosen on validation accuracy, using early stopping and a deep copy of the best weights. Among E1–E5, training-only augmentation helped most (validation accuracy 0.662; the train/validation gap fell from 0.084 to 0.016). E6 adds the deeper design with stronger augmentation (flip, rotation, zoom, shift), AdamW with a one-cycle schedule, label smoothing and test-time augmentation, and reached validation accuracy 0.730, so it is the final model.
 6. **Test:** the test split is evaluated once. The notebook reports per-class precision and recall, a confusion matrix, and misclassified photos with an error analysis.
 7. **Predict:** `predict_photo(path)` returns the predicted class and its probability.
 
