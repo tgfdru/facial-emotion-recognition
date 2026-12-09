@@ -11,13 +11,18 @@ import pandas as pd
 import torch
 import torch.nn as nn
 import gradio as gr
-import spaces  # Hugging Face ZeroGPU: functions marked @spaces.GPU run on a shared GPU worker
+import spaces  # Hugging Face ZeroGPU hardware needs at least one @spaces.GPU function at startup
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from PIL import Image
 
 torch.set_grad_enabled(False)
+
+@spaces.GPU
+def _gpu_placeholder():
+    """Never called: both models are small and run on the CPU, so visitors use no GPU quota."""
+    return None
 
 # ----------------------------------------------------------------- Part A: CNN
 class EmotionCNN(nn.Module):
@@ -44,7 +49,6 @@ cnn = EmotionCNN(ckA["filters"], ckA["dropout"], IMG, len(CLASSES))
 cnn.load_state_dict(ckA["state_dict"])
 cnn.eval()
 
-@spaces.GPU(duration=15)
 def predict_photo(image):
     """PIL image -> {class: probability} for the five emotions."""
     if image is None:
